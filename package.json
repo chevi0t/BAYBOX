@@ -1,0 +1,8 @@
+{
+  "name": "baybox",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "balance": "node scripts/balance.js"
+  }
+}
