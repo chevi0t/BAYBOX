@@ -1,9 +1,11 @@
-/* コマの設計。9x9x3段の243文字。0なし 1木 2鉄 3ゴム 4刃 5羽 */
+/* コマの設計。9x9マスを下から5段、405文字。0なし 1木 2鉄 3ゴム 4刃 5羽 */
 ;(function (root) {
   const CFG = typeof require === 'function' ? require('./config.js') : root.BB_CFG
   const S = 0.34 // ボクセル1辺
   const LIFT_OFF = 0.34 // 床から下の段までの高さ
   const ix = (x, y, z) => y * 81 + z * 9 + x
+  const LV = 5 // 段数
+  const NV = 81 * LV
   const isAxis = (i) => i % 81 === 40
   const MAT = [
     null,
@@ -14,43 +16,52 @@
     { n: '羽', c: '#5fd3e0', w: 0.5, hp: 0.7 },
   ]
 
+  /* 中心からの距離で、内周・中周・外周に分ける。はみ出しは -1 */
+  const ZONES = ['内周', '中周', '外周']
+  const distOf = (i) => Math.hypot((i % 9) - 4, (((i / 9) | 0) % 9) - 4)
+  const zoneOf = (i) => {
+    const d = distOf(i)
+    return d > CFG.limit.radius ? -1 : d < CFG.zone.inner ? 0 : d < CFG.zone.middle ? 1 : 2
+  }
+  /* はみ出しを消し、軸をいちばん上の段まで通す。3段だった頃の設計は上に空の段を足す */
+  const clip = (d) => {
+    const c = [...d.padEnd(NV, '0')].map((v, i) => (zoneOf(i) < 0 || isAxis(i) ? '0' : v))
+    let top = 0
+    c.forEach((v, i) => +v && (top = (i / 81) | 0))
+    for (let y = 0; y <= top; y++) c[y * 81 + 40] = '2'
+    return c.join('')
+  }
   const mk = (f) => {
     let s = ''
-    for (let y = 0; y < 3; y++)
-      for (let z = -4; z < 5; z++) for (let x = -4; x < 5; x++) s += x || z ? f(x, y, z, Math.hypot(x, z)) : 2
-    return s
+    for (let y = 0; y < LV; y++)
+      for (let z = -4; z < 5; z++) for (let x = -4; x < 5; x++) s += f(x, y, z, Math.hypot(x, z)) || 0
+    return clip(s)
   }
 
+  const cross = (x, z) => !x || !z
+  /* 段ごとに書けるようにする。rows[0] がいちばん下 */
+  const tower = (...rows) => mk((x, y, z, d) => (rows[y] ? rows[y](d, x, z) : 0))
+  const core = (d) => (d < 1.5 ? 1 : 0)
+  const iron = (d) => (d < 1.5 ? 2 : 0)
+
   const DES = {
-    maru: mk((x, y, z, d) => (y === 1 && d < 3.7 ? (d > 3.5 ? 2 : 1) : y === 0 && d < 1.5 ? 1 : 0)),
-    toge: mk((x, y, z, d) =>
-      y === 1
-        ? d < 2.3
-          ? 1
-          : d < 2.9
-            ? 2
-            : (!x || !z) && d <= 4
-              ? d === 4
-                ? 4
-                : 2
-              : 0
-        : y === 0 && d < 1.5
-          ? 1
-          : 0,
+    maru: tower(core, (d) => (d < 3.5 ? 1 : d < 3.7 ? 2 : 0), core),
+    toge: tower(
+      core,
+      (d, x, z) => (d < 2.3 ? 1 : d < 2.9 ? 2 : cross(x, z) ? (d > 3.5 ? 4 : 2) : 0),
+      (d, x, z) => (d < 1.5 || (cross(x, z) && d < 3.5) ? 1 : 0),
     ),
-    omo: mk((x, y, z, d) => (y === 1 && d < 3.2 ? (d > 1.1 ? 2 : 1) : 0)),
-    hane: mk((x, y, z, d) =>
-      y === 1
-        ? d < 2.3
-          ? 1
-          : d < 3.7
-            ? Math.abs(x) === Math.abs(z) || !x || !z
-              ? 1
-              : 5
-            : 0
-        : y === 0 && d < 1.1
-          ? 1
-          : 0,
+    omo: tower(iron, (d) => (d < 1.5 ? 1 : d < 3.2 ? 2 : 0)),
+    hane: tower(
+      core,
+      (d, x, z) => (d < 1.5 || (cross(x, z) && d < 3.5) ? 1 : d < 3.7 ? 5 : 0),
+      (d, x, z) => (d < 1.5 ? 1 : cross(x, z) && d < 3.5 ? 5 : 0),
+    ),
+    tou: tower(
+      core,
+      core,
+      (d) => (d < 2.9 ? 1 : 0),
+      (d) => (d < 2.9 ? 1 : d < 3.7 ? 2 : 0),
     ),
   }
 
@@ -60,7 +71,7 @@
       t: '木だけの入門者',
       col: '#ffffff',
       sk: 0.15,
-      d: mk((x, y, z, d) => (y === 1 && d < 2.9 ? 1 : 0)),
+      d: tower(core, (d) => (d < 2.9 ? 1 : 0)),
     },
     {
       n: 'カドまる',
@@ -68,33 +79,41 @@
       t: '角で弾く四角いやつ',
       col: '#ff8fc4',
       sk: 0.35,
-      d: mk((x, y, z, d) =>
-        y === 1 && Math.max(Math.abs(x), Math.abs(z)) < 3 ? (d > 2.7 ? 2 : 1) : y === 0 && d < 1.5 ? 1 : 0,
-      ),
+      d: tower(core, (d, x, z) => (Math.max(Math.abs(x), Math.abs(z)) < 3 ? (d > 2.7 ? 2 : 1) : 0), core),
     },
     {
       n: 'ゴムすけ',
-      t: '相手の回転を吸い取る',
+      t: '二段のゴムで受け止める',
       col: '#35c08a',
       sk: 0.5,
-      d: mk((x, y, z, d) => (y === 1 && d < 3.7 ? (d > 2.9 ? 3 : 1) : y === 0 && d < 1.5 ? 2 : 0)),
+      d: tower(
+        iron,
+        (d) => (d < 2.9 ? 1 : d < 3.7 ? 3 : 0),
+        (d) => (d < 1.5 ? 1 : 0),
+      ),
     },
     {
       n: 'ドスコイ',
       dir: -1,
-      t: '重い一撃、でも短命',
+      t: '低くて重い山',
       col: '#ffd23d',
       sk: 0.6,
-      d: mk((x, y, z, d) => (y === 1 && d < 3.2 ? (d > 1.1 ? 2 : 1) : y === 0 && d < 1.5 ? 1 : 0)),
+      d: tower(
+        (d) => (d < 2.9 ? 2 : 0),
+        (d) => (d < 1.5 ? 2 : d < 3.2 ? 1 : 0),
+        core,
+      ),
     },
     {
       n: 'かざぐるま',
       dir: -1,
-      t: '羽で浮いて長く回る',
+      t: '羽で浮き、上から叩く',
       col: '#8d6bff',
       sk: 0.8,
-      d: mk((x, y, z, d) =>
-        y === 1 ? (d < 2.3 ? 1 : d < 3.7 ? (!x || !z ? 4 : 5) : 0) : y === 0 && d < 1.5 ? 1 : 0,
+      d: tower(
+        core,
+        (d) => (d < 2.9 ? 1 : 0),
+        (d, x, z) => (d < 1.5 ? 1 : cross(x, z) && d <= 4 ? 4 : d < 3.7 ? 5 : 0),
       ),
     },
     {
@@ -102,34 +121,14 @@
       t: '路地裏の王者',
       col: '#c22a2a',
       sk: 1,
-      d: mk((x, y, z, d) =>
-        y === 0
-          ? d < 1.5
-            ? 2
-            : 0
-          : y === 1
-            ? d < 1.5
-              ? 1
-              : d < 2.9
-                ? 2
-                : d < 3.7
-                  ? 1
-                  : (!x || !z) && d <= 4
-                    ? 4
-                    : 0
-            : 0,
+      d: tower(
+        iron,
+        (d) => (d < 1.5 ? 1 : d < 2.9 ? 2 : d < 3.7 ? 1 : 0),
+        (d, x, z) => (d < 2.3 ? 1 : cross(x, z) && d <= 4 ? 4 : 0),
+        core,
       ),
     },
   ]
-
-  /* 中心からの距離で、内周・中周・外周に分ける。はみ出しは -1 */
-  const ZONES = ['内周', '中周', '外周']
-  const distOf = (i) => Math.hypot((i % 9) - 4, (((i / 9) | 0) % 9) - 4)
-  const zoneOf = (i) => {
-    const d = distOf(i)
-    return d > CFG.limit.radius ? -1 : d < CFG.zone.inner ? 0 : d < CFG.zone.middle ? 1 : 2
-  }
-  const clip = (d) => [...d].map((c, i) => (zoneOf(i) < 0 ? '0' : isAxis(i) ? '2' : c)).join('')
 
   /* 対称配置。1マス置くと、写る先のマスすべてを返す */
   const SYMS = {
@@ -174,8 +173,8 @@
 
   /* 軸とつながっていないブロックは支えがない */
   function linked(c) {
-    const ok = new Uint8Array(243),
-      q = [40, 121, 202]
+    const ok = new Uint8Array(NV),
+      q = [...Array(LV)].map((_, y) => y * 81 + 40).filter((i) => +c[i])
     q.forEach((i) => (ok[i] = 1))
     while (q.length) {
       const i = q.pop(),
@@ -193,7 +192,7 @@
         const X = x + a,
           Y = y + b,
           Z = z + e
-        if (X < 0 || X > 8 || Z < 0 || Z > 8 || Y < 0 || Y > 2) continue
+        if (X < 0 || X > 8 || Z < 0 || Z > 8 || Y < 0 || Y >= LV) continue
         const j = ix(X, Y, Z)
         if (+c[j] && !ok[j]) {
           ok[j] = 1
@@ -218,9 +217,13 @@
       drag = 0,
       wing = 0,
       tiltMax = 1.2
-    const far = new Float32Array(24).fill(0.5),
-      fm = new Uint8Array(24).fill(2)
-    for (let i = 0; i < 243; i++) {
+    // 段ごとの輪郭。中心から24方向の、いちばん外の素材と距離
+    const lv = [...Array(LV)].map((_, y) => ({
+      on: !!+c[y * 81 + 40],
+      far: new Float32Array(24).fill(0.5),
+      fm: new Uint8Array(24).fill(2),
+    }))
+    for (let i = 0; i < NV; i++) {
       const m = +c[i]
       if (!m) continue
       const x = (i % 9) - 4,
@@ -256,25 +259,33 @@
         for (let k = 0; k < 24; k++) {
           const p = x * SPOKE[k][0] + z * SPOKE[k][1],
             q = Math.abs(x * SPOKE[k][1] - z * SPOKE[k][0])
-          if (q < 0.62 && p + 0.5 > far[k]) {
-            far[k] = p + 0.5
-            fm[k] = m
+          if (q < 0.62 && p + 0.5 > lv[y].far[k]) {
+            lv[y].far[k] = p + 0.5
+            lv[y].fm[k] = m
           }
         }
       }
     }
-    let me = 0,
-      mxr = 0,
-      bl = 0,
-      ru = 0
-    for (let k = 0; k < 24; k++) {
-      me += far[k] / 24
-      mxr = Math.max(mxr, far[k])
-      bl += (fm[k] === 4) / 24
-      ru += (fm[k] === 3) / 24
-    }
-    const irr = (mxr - me) / me,
-      m = W / 50,
+    const rims = lv.map(({ on, far, fm }, y) => {
+      let me = 0,
+        mxr = 0,
+        bl = 0,
+        ru = 0
+      for (let k = 0; k < 24; k++) {
+        me += far[k] / 24
+        mxr = Math.max(mxr, far[k])
+        bl += (fm[k] === 4) / 24
+        ru += (fm[k] === 3) / 24
+      }
+      return {
+        y: LIFT_OFF + (y + 0.5) * S,
+        rad: on ? (me * 0.4 + mxr * 0.6) * S : 0, // 0 はその段が無い
+        ru,
+        atk: 0.65 + 0.75 * Math.min((mxr - me) / me, 1) + 1.1 * bl - 0.25 * ru,
+      }
+    })
+    const main = rims.reduce((a, b) => (b.rad > a.rad ? b : a)) // いちばん張り出した段
+    const m = W / 50,
       I3 = (I * S * S) / 50,
       h = my / W
     return {
@@ -286,21 +297,22 @@
       drag,
       wing,
       tiltMax,
-      bl,
-      ru,
-      irr,
+      rims,
+      ru: main.ru,
       I1: I3 / 2 + yy / 50, // 軸先まわりに倒れる向きの慣性
       mx: mx / W,
       mz: mz / W,
       e: Math.hypot(mx, mz) / W,
-      rad: (me * 0.4 + mxr * 0.6) * S,
-      atk: 0.65 + 0.75 * Math.min(irr, 1) + 1.1 * bl - 0.25 * ru,
+      rad: main.rad,
+      atk: main.atk,
     }
   }
 
   const within = (s) => s.W <= CFG.limit.weight && s.n <= CFG.limit.count
   const api = {
     S,
+    LV,
+    NV,
     LIFT_OFF,
     MAT,
     DES,

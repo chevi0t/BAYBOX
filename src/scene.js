@@ -1,6 +1,6 @@
 /* 路地の景色と、コマ・破片の見た目 */
 ;(function () {
-  const { S, MAT, isAxis } = BB_TOPS,
+  const { S, NV, MAT, isAxis } = BB_TOPS,
     { bowl } = BB_SIM,
     CFG = BB_CFG,
     R0 = CFG.ring[0]
@@ -193,7 +193,7 @@
         this.g = new T.Group()
         this.sp = new T.Group()
         this.g.add(this.sp)
-        this.m = new T.InstancedMesh(BOX, LAM(), 245)
+        this.m = new T.InstancedMesh(BOX, LAM(), NV + 2)
         this.m.castShadow = true
         this.m.receiveShadow = true
         this.m.frustumCulled = false
@@ -215,7 +215,7 @@
         }
         put(0, 0.09, 0, 0.12, 0.2, C.set('#17132b'))
         put(0, 0.25, 0, 0.26, 0.18, C.set('#93a2b8'))
-        for (let i = 0; i < 243; i++) {
+        for (let i = 0; i < NV; i++) {
           const m = c[i]
           if (!+m) continue
           const x = (i % 9) - 4,

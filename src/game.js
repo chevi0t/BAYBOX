@@ -2,8 +2,8 @@
 ;(function () {
   const $ = (i) => document.getElementById(i)
   const CFG = BB_CFG
-  const { LIST, find, mount } = BB_PARTS
-  const { S, MAT, DES, FOES, isAxis, linked, stats, within, ZONES, zoneOf, clip, SYMS, mk } = BB_TOPS
+  const { LIST, find, has, mount, unmount, swapLevels, clearLevel } = BB_PARTS
+  const { S, LV, NV, MAT, DES, FOES, isAxis, linked, stats, within, ZONES, zoneOf, clip, SYMS, mk } = BB_TOPS
   const { Sim, sample, judge, soloLife, launchOmega, bowl } = BB_SIM
   const TAU = Math.PI * 2,
     R0 = CFG.ring[0]
@@ -16,7 +16,7 @@
   let SV = { d: DES.maru, col: '#ff6a3d', dir: 1, sym: 'quarter', won: 0, foe: 0, mute: false, seen: false }
   try {
     const o = JSON.parse(localStorage.getItem('baybox1'))
-    if (o && /^[0-5]{243}$/.test(o.d)) SV = { ...SV, ...o }
+    if (o && /^([0-5]{243}|[0-5]{405})$/.test(o.d)) SV = { ...SV, ...o }
   } catch (e) {}
   SV.d = clip(SV.d)
   SV.dir = SV.dir === -1 ? -1 : 1
@@ -519,9 +519,9 @@
       e.className =
         `z${z} ` +
         (m && !ok[k] ? 'off ' : '') +
-        (!m && ((lay && +c[k - 81]) || (lay < 2 && +c[k + 81])) ? 'un' : '')
+        (!m && ((lay && +c[k - 81]) || (lay < LV - 1 && +c[k + 81])) ? 'un' : '')
     })
-    for (let i = 0; i < 243; i++) if (+c[i] && !ok[i]) off++
+    for (let i = 0; i < NV; i++) if (+c[i] && !ok[i]) off++
     const G9 = 100 / 9
     $('cog').style.left = (st.mx + 4.5) * G9 + '%'
     $('cog').style.top = (st.mz + 4.5) * G9 + '%'
@@ -532,7 +532,7 @@
       (!good
         ? '上限を超えています。減らすと勝負できます'
         : off
-          ? `軸につながっていない${off}個は、回すと落ちます`
+          ? `支えのない${off}個は、回すと落ちます。同じ段の内側か、すぐ上下の段とつなげてください`
           : st.e > 0.25
             ? '重心（赤い点）がずれていて、ふらつきます'
             : '赤い点が重心。真ん中だと安定します')
@@ -559,12 +559,7 @@
       (i) => mat === i + 1,
       (i) => (mat = i + 1),
     )
-    seg(
-      'lays',
-      ['下の段', '中の段', '上の段'],
-      (i) => lay === i,
-      (i) => (lay = i),
-    )
+    drawLevels(c, ok)
     seg(
       'spin',
       ['↻ 時計回り', '↺ 反時計回り'],
@@ -591,11 +586,11 @@
     )
     seg(
       'tmpl',
-      ['まる型', 'とげ型', 'おもり型', 'はね型'],
+      ['まる型', 'とげ型', 'おもり型', 'はね型', '塔型'],
       () => false,
       (i) => {
         keep()
-        SV.d = clip([DES.maru, DES.toge, DES.omo, DES.hane][i])
+        SV.d = clip([DES.maru, DES.toge, DES.omo, DES.hane, DES.tou][i])
         save()
       },
     )
@@ -613,51 +608,92 @@
     )
     views[0].build(c, SV.col)
   }
-  /* 上から見たパーツの絵 */
-  function icon(p) {
-    let s = ''
+  /* 上から見た絵。at(i) は81マスそれぞれの素材 */
+  function icon(at) {
+    let q = ''
     for (let i = 0; i < 81; i++) {
-      const m = +p.d[162 + i] || +p.d[81 + i] || +p.d[i]
-      const x = i % 9,
-        y = (i / 9) | 0
-      if (i === 40) s += `<rect x="4" y="4" width="1" height="1" fill="#17132b"/>`
-      else if (m)
-        s += `<rect x="${x}" y="${y}" width=".94" height=".94" fill="${m === 1 ? SV.col : MAT[m].c}"/>`
+      const m = +at(i)
+      if (i !== 40 && !m) continue
+      const fill = i === 40 ? '#17132b' : m === 1 ? SV.col : MAT[m].c
+      q += `<rect x="${i % 9}" y="${(i / 9) | 0}" width=".94" height=".94" fill="${fill}"/>`
     }
-    return `<svg viewBox="-.3 -.3 9.6 9.6" aria-hidden="true">${s}</svg>`
+    return `<svg viewBox="-.3 -.3 9.6 9.6" aria-hidden="true">${q}</svg>`
   }
-  const GROUPS = [[0], [1], [2], [0, 1], [1, 2]]
-  function drawPicker(c) {
+  /* 横から見た絵。縦に積むパーツだけに付ける */
+  function sideIcon(p) {
+    let q = ''
+    for (let y = 0; y < p.h; y++)
+      for (let x = 0; x < 9; x++) {
+        const l = p.v.filter(([i]) => ((i / 81) | 0) === y && i % 9 === x)
+        if (!l.length) continue
+        const m = l[l.length - 1][1]
+        q += `<rect x="${x}" y="${p.h - 1 - y}" width=".94" height=".94" fill="${m === 1 ? SV.col : MAT[m].c}"/>`
+      }
+    return `<svg class="side" viewBox="-.3 -.3 9.6 ${p.h + 0.6}" aria-hidden="true">${q}</svg>`
+  }
+  function change(d) {
+    if (d === SV.d) return
+    audio()
+    keep()
+    SV.d = d
+    save()
+    drawBuild()
+    tone(520, 0.05, 0.08)
+  }
+  /* 段の一覧。上の行ほど上の段で、選んだ段に置く */
+  function drawLevels(c, ok) {
     const now = find(c),
-      box = $('parts'),
-      top = box.scrollTop
+      box = $('lays')
+    box.textContent = ''
+    for (let y = LV - 1; y >= 0; y--) {
+      const b = document.createElement('button'),
+        names = now[y].map((q, z) => (q ? q.p.n : q === false ? '自作' : `<s>${ZONES[z]}なし</s>`)),
+        off = [...Array(81).keys()].some((i) => +c[y * 81 + i] && !ok[y * 81 + i])
+      b.innerHTML = `<b>${y + 1}段</b>${icon((i) => c[y * 81 + i])}<span>${names.join('<i>・</i>')}</span>${off ? '<em>外れる</em>' : ''}`
+      b.ariaPressed = lay === y
+      b.onclick = () => {
+        lay = y
+        drawBuild()
+      }
+      box.append(b)
+    }
+  }
+  $('lvUp').onclick = () => {
+    if (lay >= LV - 1) return
+    const d = swapLevels(SV.d, lay, lay + 1)
+    lay++
+    d === SV.d ? drawBuild() : change(d)
+  }
+  $('lvDown').onclick = () => {
+    if (lay <= 0) return
+    const d = swapLevels(SV.d, lay, lay - 1)
+    lay--
+    d === SV.d ? drawBuild() : change(d)
+  }
+  $('lvClear').onclick = () => change(clearLevel(SV.d, lay))
+  const GROUPS = [[0], [1], [2], [0, 1], [1, 2], [0, 1, 2]]
+  function drawPicker(c) {
+    const box = $('parts')
     box.textContent = ''
     for (const g of GROUPS) {
       const h = document.createElement('h3'),
         row = document.createElement('div')
       h.textContent = g.map((z) => ZONES[z]).join(' + ')
-      if (g.length === 1 && !now[g[0]]) h.textContent += '（ボクセル編集したもの）'
       row.className = 'parts'
       for (const p of LIST.filter((q) => q.zones.join() === g.join())) {
         const b = document.createElement('button'),
-          n = [...p.d].filter((v) => +v)
-        b.innerHTML = `${icon(p)}<span>${p.n}</span><small>重${n.reduce((a, v) => a + MAT[v].w, 0)} 個${n.length}</small>`
-        b.ariaPressed = now[g[0]] === p
-        b.onclick = () => {
-          const s = mount(SV.d, p)
-          if (s === SV.d) return
-          audio()
-          keep()
-          SV.d = s
-          save()
-          drawBuild()
-          tone(520, 0.05, 0.08)
-        }
+          on = has(c, p, lay),
+          topDown = (i) => {
+            for (let y = p.h - 1; y >= 0; y--) if (p.m[y * 81 + i]) return p.m[y * 81 + i]
+            return 0
+          }
+        b.innerHTML = `${icon(topDown)}${p.h > 1 ? sideIcon(p) : ''}<span>${p.n}</span><small>重${p.v.reduce((a, v) => a + MAT[v[1]].w, 0)} 個${p.v.length}${p.h > 1 ? ` ${p.h}段` : ''}</small>`
+        b.ariaPressed = on
+        b.onclick = () => change(on ? unmount(SV.d, p, lay) : mount(SV.d, p, lay))
         row.append(b)
       }
       box.append(h, row)
     }
-    box.scrollTop = top
   }
   const setTab = (v) => {
     $('build').dataset.tab = v ? 'vox' : 'parts'
@@ -767,7 +803,7 @@
       bt = !q && bullet(e.time)
     if (e.k === 'hit') {
       if (!q) clang(e.p, bt)
-      burst(e.x, bowl(Math.hypot(e.x, e.z)) + 0.8, e.z, Math.min(26, 5 + e.p * 3) | 0)
+      burst(e.x, bowl(Math.hypot(e.x, e.z)) + 0.34 + (e.lv + 0.5) * S, e.z, Math.min(26, 5 + e.p * 3) | 0)
       if (e.p > 2.5 && !calm && !q) shake = Math.min(0.4, e.p * 0.06)
       kids.forEach((k) => (k.userData.b = Math.max(k.userData.b, Math.min(1, e.p * 0.2))))
       if (e.yuko >= 0) {
@@ -1000,7 +1036,7 @@
         l = key.type === 'end' ? pose[1 - rec.over.win] : null
       const cx = l ? l.x : (A.x + B.x) / 2,
         cz = l ? l.z : (A.z + B.z) / 2,
-        cy = bowl(Math.hypot(cx, cz)) + 0.6
+        cy = bowl(Math.hypot(cx, cz)) + 0.85
       if (key !== wasKey) {
         cut = true
         orbit = Math.atan2(B.z - A.z, B.x - A.x) + Math.PI / 2

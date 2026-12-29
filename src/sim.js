@@ -4,7 +4,7 @@
   const node = typeof require === 'function'
   const CFG = node ? require('./config.js') : root.BB_CFG
   const TOPS = node ? require('./tops.js') : root.BB_TOPS
-  const { MAT, S, isAxis, linked, stats } = TOPS
+  const { MAT, S, LV, NV, isAxis, linked, stats } = TOPS
   const DT = 1 / 240,
     REC = 2,
     FIELDS = 9,
@@ -78,7 +78,7 @@
   function makeTop(shot, id, rand) {
     const c = Uint8Array.from(shot.d, Number),
       ok = linked(c)
-    for (let i = 0; i < 243; i++) if (!ok[i]) c[i] = 0
+    for (let i = 0; i < NV; i++) if (!ok[i]) c[i] = 0
     const s = stats(c),
       j = judge(shot.err),
       cs = Math.cos(j.turn),
@@ -101,7 +101,7 @@
       a: rand() * 6.283,
       ph: rand() * 6.283,
       th: Math.min(j.tilt, s.tiltMax * 0.75),
-      hurt: new Float32Array(243),
+      hurt: new Float32Array(NV),
       out: false,
       stop: false,
       yuko: 0,
@@ -235,13 +235,13 @@
       this.end(1 - t.id, 'out')
     }
     /* 当たった側のいちばん外のブロックが削れる。遠心力で引っぱられているほど取れやすい */
-    chip(t, ang, p) {
+    chip(t, ang, p, lv) {
       const a = ang + t.a,
         cx = Math.cos(a),
         cz = Math.sin(a)
       let best = -1,
         bv = -9
-      for (let i = 0; i < 243; i++)
+      for (let i = lv * 81; i < (lv + 1) * 81; i++)
         if (t.c[i] && !isAxis(i)) {
           const x = (i % 9) - 4,
             z = (((i / 9) | 0) % 9) - 4,
@@ -261,7 +261,7 @@
       const lost = [[best, m]]
       t.c[best] = 0
       const ok = linked(t.c)
-      for (let i = 0; i < 243; i++)
+      for (let i = 0; i < NV; i++)
         if (t.c[i] && !ok[i]) {
           lost.push([i, t.c[i]])
           t.c[i] = 0
@@ -276,9 +276,22 @@
       if (A.out || B.out) return
       const dx = B.x - A.x,
         dz = B.z - A.z,
-        d = Math.hypot(dx, dz) || 0.01,
-        rr = A.s.rad + B.s.rad
+        d = Math.hypot(dx, dz) || 0.01
+      // 同じ高さの段どうしで、いちばん先に触れる段を探す。張り出した段は、低い相手の上にかぶさる
+      let lv = 0,
+        rr = 0
+      for (let y = 0; y < LV; y++) {
+        const p = A.s.rims[y].rad,
+          q = B.s.rims[y].rad
+        if (p && q && p + q > rr) {
+          rr = p + q
+          lv = y
+        }
+      }
       if (d >= rr) return
+      const ra = A.s.rims[lv],
+        rb = B.s.rims[lv],
+        at = (t) => t.s.rims[lv]
       const nx = dx / d,
         nz = dz / d,
         ov = rr - d,
@@ -293,12 +306,12 @@
       const vn = (A.vx - B.vx) * nx + (A.vz - B.vz) * nz,
         fresh = this.cd <= 0
       if (vn <= 0 && !fresh) return
-      const ru = (A.s.ru + B.s.ru) / 2,
-        rim = (t) => (t.stop ? 0 : (t.w * t.s.rad) / 78)
+      const ru = (ra.ru + rb.ru) / 2,
+        rim = (t) => (t.stop ? 0 : (t.w * at(t).rad) / 78)
       let kick = 0
       if (fresh) {
         this.cd = CFG.hitGap
-        const pow = (t) => (t.stop ? 0 : (CFG.kickBase + (1 - CFG.kickBase) * rim(t)) * t.s.atk)
+        const pow = (t) => (t.stop ? 0 : (CFG.kickBase + (1 - CFG.kickBase) * rim(t)) * at(t).atk)
         const ramp = Math.min(1, CFG.kickStart + ((1 - CFG.kickStart) * this.time) / CFG.kickRamp)
         kick =
           CFG.kick * ramp * (pow(A) + pow(B)) * (1 - 0.35 * ru) * (1 + CFG.kickSpread * (2 * this.rand() - 1))
@@ -321,7 +334,7 @@
       // 弾いて増えた勢いは、回転のエネルギーから支払う
       // 相手の攻めが強いほど、多く支払う
       const gain = Math.max(0, ke() - k0) * 1.3,
-        bite = rim(A) * B.s.atk + rim(B) * A.s.atk,
+        bite = rim(A) * rb.atk + rim(B) * ra.atk,
         wa = A.w,
         wb = B.w
       for (const [t, o] of [
@@ -329,16 +342,20 @@
         [B, A],
       ]) {
         if (t.stop) continue
-        const pay = (gain * rim(t) * o.s.atk) / (bite || 1)
+        const pay = (gain * rim(t) * at(o).atk) / (bite || 1)
         t.w = Math.sqrt(Math.max(0, t.w * t.w - (2 * pay) / t.s.I3))
-        t.w = clamp(t.w - (t.dir * tj * t.s.rad) / t.s.I3, 0, CFG.omegaMax)
-        t.th += (CFG.hitTilt * j * 0.3) / (t.s.I3 * Math.max(t.w, 8))
+        t.w = clamp(t.w - (t.dir * tj * at(t).rad) / t.s.I3, 0, CFG.omegaMax)
+        // 重心から離れた高さを打たれるほど、大きく傾く
+        t.th += (CFG.hitTilt * j * (CFG.hitArm + Math.abs(at(t).y - t.s.h))) / (t.s.I3 * Math.max(t.w, 8))
       }
       const an = Math.atan2(nz, nx),
-        sa = A.s.atk,
-        sb = B.s.atk
-      const hit = this.emit('hit', { p: j, x: A.x + nx * A.s.rad, z: A.z + nz * A.s.rad, nx, nz, yuko: -1 })
-      const lost = [this.chip(A, an, j * CFG.chip * sb), this.chip(B, an + Math.PI, j * CFG.chip * sa)]
+        sa = ra.atk,
+        sb = rb.atk
+      const hit = this.emit('hit', { p: j, x: A.x + nx * ra.rad, z: A.z + nz * ra.rad, nx, nz, lv, yuko: -1 })
+      const lost = [
+        this.chip(A, an, j * CFG.chip * sb, lv),
+        this.chip(B, an + Math.PI, j * CFG.chip * sa, lv),
+      ]
       if (this.over || this.time - this.lastYuko < CFG.yuko.gap) return
       const hurt = [(wa - A.w) / A.w0, (wb - B.w) / B.w0].map(
         (v, i) => v / CFG.yuko.spin + lost[i] / CFG.yuko.blocks,

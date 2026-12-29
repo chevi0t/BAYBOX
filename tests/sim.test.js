@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert')
-const { Sim, sample, judge, soloLife, launchOmega } = require('../src/sim.js')
+const { Sim, sample, judge, soloLife, launchOmega, critical } = require('../src/sim.js')
 const { DES, FOES, SYMS, linked, stats, within, clip, mk } = require('../src/tops.js')
 const PARTS = require('../src/parts.js')
 const CFG = require('../src/config.js')
@@ -76,36 +76,58 @@ test('対称配置は写り先が揃う', () => {
   ])
 })
 
-test('パーツ: 外周まで揃えた組み合わせは、すべて軸につながり重心も真ん中', () => {
-  const at = (...z) => PARTS.LIST.filter((p) => p.zones.join() === z.join())
-  const sets = []
-  for (const a of at(0)) for (const b of at(1)) for (const c of at(2)) sets.push([a, b, c])
-  for (const a of at(0, 1)) for (const c of at(2)) sets.push([a, c])
-  for (const a of at(0)) for (const b of at(1, 2)) sets.push([a, b])
-  for (const s of sets) {
-    const d = PARTS.build(s.map((p) => p.id)),
-      ok = linked(d),
-      name = s.map((p) => p.n).join()
+test('パーツ: どれも支えがあれば外れず、重心は真ん中で、取り外すと元に戻る', () => {
+  for (const p of PARTS.LIST) {
+    const z = p.zones[0]
+    const list = [0, 1, 2].flatMap((y) => (z ? [[y, 'in-wood']] : y ? [] : [[y, 'in-wood']]))
+    if (z === 2) list.push([1, 'mid-wood'])
+    const d = PARTS.build(...list),
+      e = PARTS.mount(d, p, 1),
+      ok = linked(e)
     assert.ok(
-      [...d].every((c, i) => c === '0' || ok[i]),
-      name + ' が外れる',
+      [...e].every((c, i) => c === '0' || ok[i]),
+      p.n + ' が外れる',
     )
-    assert.ok(stats(d).e < 1e-9, name)
-    assert.deepEqual([...new Set(PARTS.find(d))], s, name)
-    assert.equal(clip(d), d)
+    assert.ok(stats(e).e < 1e-9, p.n)
+    assert.ok(PARTS.has(e, p, 1), p.n)
+    assert.equal(clip(e), e)
+    if (z === 2) assert.equal(PARTS.unmount(e, p, 1), d, p.n)
   }
 })
 
-test('パーツ: またがるパーツの片側を替えると、残りは標準品で埋まる', () => {
-  const d = PARTS.build(['in-wood', 'mo-wing'])
-  const e = PARTS.mount(d, PARTS.BY['out-blade'])
+test('パーツ: 隣の区分にまたがる相手を外すと、内側は木で埋まる', () => {
+  const d = PARTS.build([0, 'in-wood'], [0, 'mo-star'])
+  const e = PARTS.mount(d, PARTS.BY['out-blade'], 0)
   assert.deepEqual(
-    PARTS.find(e).map((p) => p.id),
+    PARTS.find(e)[0].map((q) => q.p.id),
     ['in-wood', 'mid-wood', 'out-blade'],
   )
-  assert.deepEqual(
-    PARTS.find(PARTS.mount(e, PARTS.BY['im-disc'])).map((p) => p.id),
-    ['im-disc', 'im-disc', 'out-blade'],
-  )
-  assert.equal(PARTS.build(['in-wood', 'mid-wood', 'out-stud']), DES.maru)
+})
+
+test('段: 入れ替えと空にする操作、3段だった頃の保存データの読み込み', () => {
+  const d = PARTS.build([0, 'in-wood'], [1, 'in-iron'], [1, 'mid-wood'])
+  assert.equal(PARTS.swapLevels(PARTS.swapLevels(d, 0, 1), 0, 1), d)
+  assert.equal(PARTS.clearLevel(d, 1), PARTS.build([0, 'in-wood']))
+  assert.equal(clip(d.slice(0, 243)), d)
+})
+
+test('高さ: 背が高いほど倒れやすく、張り出しは低い相手の上にかぶさる', () => {
+  const disc = (y) => mk((x, Y, z, d) => (Y === y && d < 3.7 ? 1 : Y <= y && d < 1.5 ? 1 : 0))
+  assert.ok(critical(stats(disc(4))) > critical(stats(disc(1))))
+  const contact = (a, b) => {
+    const s = new Sim(
+      [
+        { ...shots()[0], d: a },
+        { ...shots()[1], d: b },
+      ],
+      1,
+    )
+    let near = 9
+    while (!s.done && s.time < 1.2) {
+      s.step()
+      near = Math.min(near, Math.hypot(s.t[0].x - s.t[1].x, s.t[0].z - s.t[1].z))
+    }
+    return near
+  }
+  assert.ok(contact(disc(3), disc(0)) < contact(disc(1), disc(1)) - 0.3)
 })
