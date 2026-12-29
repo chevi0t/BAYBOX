@@ -10,7 +10,8 @@
     FIELDS = 9,
     TAIL = 2.4
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
-  const bowl = (r) => CFG.bowl * r * r
+  const bowl = (r) =>
+    CFG.bowl * r * r + CFG.funnel * (Math.sqrt(r * r + CFG.funnelCore ** 2) - CFG.funnelCore)
 
   function rng(seed) {
     let a = seed >>> 0
@@ -202,7 +203,7 @@
         grip = N / (s.m * g),
         spin = t.w / 60
       const v = Math.hypot(t.vx, t.vz),
-        k = 2 * CFG.bowl * g
+        k = g * (2 * CFG.bowl + CFG.funnel / Math.sqrt(t.x * t.x + t.z * t.z + CFG.funnelCore ** 2))
       const drag = CFG.rollDrag * grip * (1 + 0.5 * s.ru) + (CFG.moveDrag * v * s.rad) / s.m
       const push = g * grip * CFG.wander * Math.sin(t.th),
         sw = t.dir * CFG.swirl * Math.min(spin, 1.3) * grip
@@ -281,8 +282,8 @@
       const nx = dx / d,
         nz = dz / d,
         ov = rr - d,
-        ma = A.s.m,
-        mb = B.s.m,
+        ma = 1.4 * Math.pow(A.s.m / 1.4, CFG.massPow),
+        mb = 1.4 * Math.pow(B.s.m / 1.4, CFG.massPow),
         mt = ma + mb,
         mu = (ma * mb) / mt
       A.x -= (nx * ov * mb) / mt
@@ -298,7 +299,9 @@
       if (fresh) {
         this.cd = CFG.hitGap
         const pow = (t) => (t.stop ? 0 : (CFG.kickBase + (1 - CFG.kickBase) * rim(t)) * t.s.atk)
-        kick = CFG.kick * (pow(A) + pow(B)) * (1 - 0.35 * ru) * (1 + CFG.kickSpread * (2 * this.rand() - 1))
+        const ramp = Math.min(1, CFG.kickStart + ((1 - CFG.kickStart) * this.time) / CFG.kickRamp)
+        kick =
+          CFG.kick * ramp * (pow(A) + pow(B)) * (1 - 0.35 * ru) * (1 + CFG.kickSpread * (2 * this.rand() - 1))
       }
       const j = ((1 + CFG.bounce * (1 - 0.6 * ru)) * Math.max(vn, 0) + kick) * mu
       const f = CFG.rimFriction * (1 + 0.9 * ru)
@@ -307,10 +310,13 @@
         tj = j * f * clamp(slip, -1, 1)
       const ke = () => 0.5 * (ma * (A.vx ** 2 + A.vz ** 2) + mb * (B.vx ** 2 + B.vz ** 2)),
         k0 = ke()
-      A.vx -= (nx * j + nz * tj) / ma
-      A.vz -= (nz * j - nx * tj) / ma
-      B.vx += (nx * j + nz * tj) / mb
-      B.vz += (nz * j - nx * tj) / mb
+      const give = (t) => 1 + CFG.slack * Math.max(0, 1 - t.w / CFG.slackSpin) + CFG.slackTilt * t.th
+      const ga = give(A) / ma,
+        gb = give(B) / mb
+      A.vx -= (nx * j + nz * tj) * ga
+      A.vz -= (nz * j - nx * tj) * ga
+      B.vx += (nx * j + nz * tj) * gb
+      B.vz += (nz * j - nx * tj) * gb
       if (!fresh) return
       // 弾いて増えた勢いは、回転のエネルギーから支払う
       // 相手の攻めが強いほど、多く支払う

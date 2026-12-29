@@ -41,5 +41,5 @@ for (const p of LIST) {
   console.log(p.zones.join('+').padEnd(4), l.length ? pct(l) : '上限超え', p.n)
 }
 all.sort((a, b) => b.w / b.n - a.w / a.n)
-for (const o of [...all.slice(0, 5), ...all.slice(-3)])
+for (const o of [...all.slice(0, 12), ...all.slice(-4)])
   console.log(pct([o]), stats(o.d).W, o.s.map((p) => p.n).join(' '))

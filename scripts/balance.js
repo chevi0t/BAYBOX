@@ -47,6 +47,7 @@ for (const n of names) {
     within(s),
   )
 }
+const TN = Math.max(5, Math.ceil(300 / N))
 const why = {},
   ms = [],
   len = [],
@@ -88,6 +89,6 @@ console.log(
 )
 for (const e of [0, 0.09, 0.18, 0.33]) {
   let w = 0
-  for (let i = 0; i < N * 5; i++) w += play(DES.maru, DES.maru, e * (i & 1 ? 1 : -1), 0.06).over.win === 0
-  console.log(`同じコマで目押しが${e}秒ずれ(相手は0.06秒) 勝率`, ((w / N / 5) * 100).toFixed(0))
+  for (let i = 0; i < N * TN; i++) w += play(DES.maru, DES.maru, e * (i & 1 ? 1 : -1), 0.06).over.win === 0
+  console.log(`同じコマで目押しが${e}秒ずれ(相手は0.06秒) 勝率`, ((w / N / TN) * 100).toFixed(0))
 }
