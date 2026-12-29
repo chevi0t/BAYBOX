@@ -989,9 +989,9 @@
     wasBuild = bl
     const key = state === 'fight' && P && !calm ? P.key : null
     if (bl) {
-      D = wide ? 9.5 : Math.min(17, 7.2 / asp)
-      if (wide) tx = Math.min(430, W * 0.54) / W / 2
-      else ty = 0.33
+      const side = innerWidth > innerHeight
+      D = side ? 9.5 : 7.5
+      if (side) tx = Math.min(430, W * 0.54) / W / 2
       np.set(0, D * 0.62, D * 0.72)
       nt.set(0, 0.6, 0)
     } else if (key) {
@@ -1059,12 +1059,14 @@
     requestAnimationFrame(frame)
     const raw = Math.min(0.05, (now - last) / 1000 || 0)
     last = now
+    // 縦長の組み立て画面では、パネルの上に出ている分だけを描く
     const w = innerWidth,
-      h = innerHeight
+      h = state === 'build' && innerWidth <= innerHeight ? Math.round(innerHeight * 0.345) : innerHeight
     if (w !== W || h !== H) {
       W = w
       H = h
       gl.setSize(w, h, false)
+      $('cv').style.height = h + 'px'
       cam.aspect = w / h
     }
     if (sayUntil && now > sayUntil) say()
