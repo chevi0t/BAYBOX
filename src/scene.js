@@ -45,6 +45,7 @@
       par.add(m)
       return m
     }
+    let alley
     /* 路地 */
     {
       const g = [],
@@ -100,7 +101,7 @@
         [cx, GY + 1.5, cz - 1.1, 1.32, 0.5, 0.6, '#ff8a2b'],
         [cx, GY + 2, cz - 1.5, 0.3, 2, 0.3, '#17132b'],
       )
-      boxes(g)
+      alley = boxes(g)
     }
     /* 見物の子どもたち */
     const kids = [
@@ -207,7 +208,7 @@
         this.r.rotation.x = -Math.PI / 2
         sc.add(this.r)
       }
-      build(c, col) {
+      build(c, col, tint) {
         let n = 0
         const put = (x, y, z, w, h, c) => {
           this.m.setMatrixAt(n, M4.makeScale(w, h, w).setPosition(x, y, z))
@@ -223,6 +224,7 @@
             y = (i / 81) | 0
           C.set(+m === 1 ? col : MAT[+m].c)
           C.multiplyScalar(isAxis(i) ? 1.1 : (x + z + y) & 1 ? 1 : 0.88)
+          if (tint) tint(i, C)
           put(x * S, 0.34 + (y + 0.5) * S, z * S, S * 0.95, S * 0.95, C)
         }
         this.m.count = n
@@ -308,6 +310,8 @@
 
     return {
       T,
+      dm,
+      alley,
       gl,
       sc,
       cam,

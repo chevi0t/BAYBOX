@@ -2,9 +2,8 @@
 ;(function () {
   const $ = (i) => document.getElementById(i)
   const CFG = BB_CFG
-  const { LIST, find, has, mount, unmount, swapLevels, clearLevel } = BB_PARTS
-  const { S, LV, NV, MAT, DES, FOES, isAxis, linked, stats, within, ZONES, zoneOf, clip, SYMS, mk } = BB_TOPS
-  const { Sim, sample, judge, soloLife, launchOmega, bowl } = BB_SIM
+  const { S, MAT, DES, FOES, linked, stats, within, clip, SYMS } = BB_TOPS
+  const { Sim, sample, judge, bowl } = BB_SIM
   const TAU = Math.PI * 2,
     R0 = CFG.ring[0]
   const rnd = (a = 1, b = 0) => b + Math.random() * (a - b)
@@ -130,6 +129,7 @@
   let keys = {}
   const pose = [{}, {}]
   const set = (s) => {
+    if (state === 'build' && s !== 'build') yard.close()
     state = s
     document.body.dataset.s = s
   }
@@ -459,31 +459,7 @@
   const ax = (a, b, c, d) => (keys[b] || keys[d] ? 1 : 0) - (keys[a] || keys[c] ? 1 : 0)
 
   /* ---------- 組み立て ---------- */
-  let lay = 1,
-    mat = 1,
-    area = 'cell',
-    und = [],
-    brush = null
-  const cells = []
-  for (let i = 0; i < 81; i++) {
-    const b = document.createElement('b')
-    $('grid').insertBefore(b, $('cog'))
-    cells.push(b)
-  }
-  const seg = (id, arr, on, f) => {
-    const p = $(id)
-    p.textContent = ''
-    arr.forEach((h, i) => {
-      const b = document.createElement('button')
-      b.innerHTML = h
-      b.ariaPressed = on(i)
-      b.onclick = () => {
-        f(i)
-        drawBuild()
-      }
-      p.append(b)
-    })
-  }
+  const yard = BB_YARD.make({ W3, view: views[0], SV, save, tone, audio, active: () => state === 'build' })
   function toBuild() {
     set('build')
     rec = P = sim = null
@@ -491,283 +467,10 @@
     dark = 0
     resetDish()
     parts.length = 0
-    und = []
     views[1].show(false)
     views[0].show(true)
-    drawBuild()
+    yard.open()
   }
-  const PAINT = ['#ff6a3d', '#ffffff', '#ff8fc4', '#35c08a', '#2fb7e8', '#8d6bff']
-  const AREAS = [
-    ['cell', '1マス'],
-    [0, '内周'],
-    [1, '中周'],
-    [2, '外周'],
-  ]
-  const symKeys = Object.keys(SYMS)
-  function drawBuild(warn) {
-    const c = SV.d,
-      ok = linked(c),
-      st = stats(c),
-      L = CFG.limit,
-      good = within(st)
-    let off = 0
-    cells.forEach((e, i) => {
-      const k = lay * 81 + i,
-        m = +c[k],
-        z = zoneOf(k)
-      e.style.background = m ? (m === 1 ? SV.col : MAT[m].c) : ''
-      e.className =
-        `z${z} ` +
-        (m && !ok[k] ? 'off ' : '') +
-        (!m && ((lay && +c[k - 81]) || (lay < LV - 1 && +c[k + 81])) ? 'un' : '')
-    })
-    for (let i = 0; i < NV; i++) if (+c[i] && !ok[i]) off++
-    const G9 = 100 / 9
-    $('cog').style.left = (st.mx + 4.5) * G9 + '%'
-    $('cog').style.top = (st.mz + 4.5) * G9 + '%'
-    $('cost').innerHTML =
-      `<span class="${st.W > L.weight ? 'no' : ''}">重さ ${st.W} / ${L.weight}</span> <span class="${st.n > L.count ? 'no' : ''}">個数 ${st.n} / ${L.count}</span>`
-    $('note').textContent =
-      warn ||
-      (!good
-        ? '上限を超えています。減らすと勝負できます'
-        : off
-          ? `支えのない${off}個は、回すと落ちます。同じ段の内側か、すぐ上下の段とつなげてください`
-          : st.e > 0.25
-            ? '重心（赤い点）がずれていて、ふらつきます'
-            : '赤い点が重心。真ん中だと安定します')
-    $('play2').disabled = !good
-    $('play2').style.opacity = good ? 1 : 0.4
-    const w = launchOmega(st),
-      life = soloLife(st)
-    $('stats').innerHTML = [
-      ['初速', w / CFG.omegaMax, `毎秒${(w / TAU).toFixed(1)}回転`],
-      ['持ち', life / 110, `約${Math.round(life)}秒`],
-      ['重さ', st.W / L.weight, ''],
-      ['攻め', (st.atk - 0.4) / 1.7, ''],
-      ['安定', 1 - st.e / 1.2, ''],
-    ]
-      .map(
-        ([n, v, t]) =>
-          `<span>${n}</span><div><i style="width:${clamp(v * 100, 4, 100)}%"></i></div><em>${t}</em>`,
-      )
-      .join('')
-    drawPicker(c)
-    seg(
-      'mats',
-      MAT.slice(1).map((m, i) => `<i style="background:${i ? m.c : SV.col}"></i>${m.n} ${m.w}`),
-      (i) => mat === i + 1,
-      (i) => (mat = i + 1),
-    )
-    drawLevels(c, ok)
-    seg(
-      'spin',
-      ['↻ 時計回り', '↺ 反時計回り'],
-      (i) => SV.dir === (i ? -1 : 1),
-      (i) => {
-        SV.dir = i ? -1 : 1
-        save()
-      },
-    )
-    seg(
-      'sym',
-      symKeys.map((k) => SYMS[k].n),
-      (i) => SV.sym === symKeys[i],
-      (i) => {
-        SV.sym = symKeys[i]
-        save()
-      },
-    )
-    seg(
-      'area',
-      AREAS.map((a) => a[1]),
-      (i) => area === AREAS[i][0],
-      (i) => (area = AREAS[i][0]),
-    )
-    seg(
-      'tmpl',
-      ['まる型', 'とげ型', 'おもり型', 'はね型', '塔型'],
-      () => false,
-      (i) => {
-        keep()
-        SV.d = clip([DES.maru, DES.toge, DES.omo, DES.hane, DES.tou][i])
-        save()
-      },
-    )
-    seg(
-      'paint',
-      PAINT.map((p) => `<i style="background:${p}"></i>`),
-      (i) => SV.col === PAINT[i],
-      (i) => {
-        SV.col = PAINT[i]
-        save()
-      },
-    )
-    ;[...$('paint').children].forEach(
-      (e, i) => (e.ariaLabel = '木の色 ' + ['朱', '白', '桃', '緑', '水色', '紫'][i]),
-    )
-    views[0].build(c, SV.col)
-  }
-  /* 上から見た絵。at(i) は81マスそれぞれの素材 */
-  function icon(at) {
-    let q = ''
-    for (let i = 0; i < 81; i++) {
-      const m = +at(i)
-      if (i !== 40 && !m) continue
-      const fill = i === 40 ? '#17132b' : m === 1 ? SV.col : MAT[m].c
-      q += `<rect x="${i % 9}" y="${(i / 9) | 0}" width=".94" height=".94" fill="${fill}"/>`
-    }
-    return `<svg viewBox="-.3 -.3 9.6 9.6" aria-hidden="true">${q}</svg>`
-  }
-  /* 横から見た絵。縦に積むパーツだけに付ける */
-  function sideIcon(p) {
-    let q = ''
-    for (let y = 0; y < p.h; y++)
-      for (let x = 0; x < 9; x++) {
-        const l = p.v.filter(([i]) => ((i / 81) | 0) === y && i % 9 === x)
-        if (!l.length) continue
-        const m = l[l.length - 1][1]
-        q += `<rect x="${x}" y="${p.h - 1 - y}" width=".94" height=".94" fill="${m === 1 ? SV.col : MAT[m].c}"/>`
-      }
-    return `<svg class="side" viewBox="-.3 -.3 9.6 ${p.h + 0.6}" aria-hidden="true">${q}</svg>`
-  }
-  function change(d) {
-    if (d === SV.d) return
-    audio()
-    keep()
-    SV.d = d
-    save()
-    drawBuild()
-    tone(520, 0.05, 0.08)
-  }
-  /* 段の一覧。上の行ほど上の段で、選んだ段に置く */
-  function drawLevels(c, ok) {
-    const now = find(c),
-      box = $('lays')
-    box.textContent = ''
-    for (let y = LV - 1; y >= 0; y--) {
-      const b = document.createElement('button'),
-        names = now[y].map((q, z) => (q ? q.p.n : q === false ? '自作' : `<s>${ZONES[z]}なし</s>`)),
-        off = [...Array(81).keys()].some((i) => +c[y * 81 + i] && !ok[y * 81 + i])
-      b.innerHTML = `<b>${y + 1}段</b>${icon((i) => c[y * 81 + i])}<span>${names.join('<i>・</i>')}</span>${off ? '<em>外れる</em>' : ''}`
-      b.ariaPressed = lay === y
-      b.onclick = () => {
-        lay = y
-        drawBuild()
-      }
-      box.append(b)
-    }
-  }
-  $('lvUp').onclick = () => {
-    if (lay >= LV - 1) return
-    const d = swapLevels(SV.d, lay, lay + 1)
-    lay++
-    d === SV.d ? drawBuild() : change(d)
-  }
-  $('lvDown').onclick = () => {
-    if (lay <= 0) return
-    const d = swapLevels(SV.d, lay, lay - 1)
-    lay--
-    d === SV.d ? drawBuild() : change(d)
-  }
-  $('lvClear').onclick = () => change(clearLevel(SV.d, lay))
-  const GROUPS = [[0], [1], [2], [0, 1], [1, 2], [0, 1, 2]]
-  function drawPicker(c) {
-    const box = $('parts')
-    box.textContent = ''
-    for (const g of GROUPS) {
-      const h = document.createElement('h3'),
-        row = document.createElement('div')
-      h.textContent = g.map((z) => ZONES[z]).join(' + ')
-      row.className = 'parts'
-      for (const p of LIST.filter((q) => q.zones.join() === g.join())) {
-        const b = document.createElement('button'),
-          on = has(c, p, lay),
-          topDown = (i) => {
-            for (let y = p.h - 1; y >= 0; y--) if (p.m[y * 81 + i]) return p.m[y * 81 + i]
-            return 0
-          }
-        b.innerHTML = `${icon(topDown)}${p.h > 1 ? sideIcon(p) : ''}<span>${p.n}</span><small>重${p.v.reduce((a, v) => a + MAT[v[1]].w, 0)} 個${p.v.length}${p.h > 1 ? ` ${p.h}段` : ''}</small>`
-        b.ariaPressed = on
-        b.onclick = () => change(on ? unmount(SV.d, p, lay) : mount(SV.d, p, lay))
-        row.append(b)
-      }
-      box.append(h, row)
-    }
-  }
-  const setTab = (v) => {
-    $('build').dataset.tab = v ? 'vox' : 'parts'
-    $('tabs').children[0].ariaPressed = !v
-    $('tabs').children[1].ariaPressed = !!v
-  }
-  ;[...$('tabs').children].forEach((b, i) => (b.onclick = () => setTab(i)))
-  setTab(0)
-  const keep = () => {
-    und.push(SV.d)
-    if (und.length > 60) und.shift()
-  }
-  $('undo').onclick = () => {
-    if (und.length) {
-      SV.d = und.pop()
-      save()
-      drawBuild()
-    }
-  }
-  $('clear').onclick = () => {
-    keep()
-    SV.d = mk(() => 0)
-    save()
-    drawBuild()
-  }
-  function cellAt(e) {
-    const b = $('grid').getBoundingClientRect(),
-      x = Math.floor(((e.clientX - b.left) / b.width) * 9),
-      z = Math.floor(((e.clientY - b.top) / b.height) * 9)
-    return x < 0 || z < 0 || x > 8 || z > 8 ? -1 : z * 9 + x
-  }
-  function dab(i) {
-    if (i < 0 || isAxis(i) || i === brush.last || zoneOf(i) < 0) return
-    brush.last = i
-    const a = [...SV.d]
-    if (area === 'cell')
-      for (const [x, z] of SYMS[SV.sym].f((i % 9) - 4, ((i / 9) | 0) - 4))
-        a[lay * 81 + (z + 4) * 9 + x + 4] = brush.m
-    else for (let k = 0; k < 81; k++) if (zoneOf(k) === area) a[lay * 81 + k] = brush.m
-    const s = a.join(''),
-      n = stats(s),
-      o = stats(SV.d),
-      L = CFG.limit
-    if (brush.m && ((n.W > L.weight && n.W > o.W) || (n.n > L.count && n.n > o.n)))
-      return drawBuild(
-        n.W > L.weight
-          ? `重さの上限${L.weight}を超えるので置けません`
-          : `個数の上限${L.count}を超えるので置けません`,
-      )
-    if (s !== SV.d) {
-      SV.d = s
-      drawBuild()
-      tone(brush.m ? 520 : 260, 0.05, 0.08)
-    }
-  }
-  $('grid').addEventListener('pointerdown', (e) => {
-    audio()
-    const i = cellAt(e)
-    if (i < 0) return
-    try {
-      $('grid').setPointerCapture(e.pointerId)
-    } catch (_) {}
-    keep()
-    brush = { m: +SV.d[lay * 81 + i] === mat ? 0 : mat, last: -1 }
-    dab(i)
-  })
-  $('grid').addEventListener('pointermove', (e) => {
-    if (brush) dab(cellAt(e))
-  })
-  for (const k of ['pointerup', 'pointercancel'])
-    $('grid').addEventListener(k, () => {
-      brush = null
-      save()
-    })
 
   /* ---------- 再生と演出 ---------- */
   const burst = (x, y, z, n) => {
@@ -1025,11 +728,9 @@
     wasBuild = bl
     const key = state === 'fight' && P && !calm ? P.key : null
     if (bl) {
-      const side = innerWidth > innerHeight
-      D = side ? 9.5 : 7.5
-      if (side) tx = Math.min(430, W * 0.54) / W / 2
-      np.set(0, D * 0.62, D * 0.72)
-      nt.set(0, 0.6, 0)
+      const o = yard.camera(np, nt, W, H)
+      tx = o.tx
+      ty = o.ty
     } else if (key) {
       // バレットタイム: 接触点を横から低く回り込む
       const [A, B] = pose,
@@ -1071,7 +772,7 @@
     }
     wasKey = key
     if (cut) k = 1
-    else if (key) k = 1 - Math.exp(-raw * 14)
+    else if (key || bl) k = 1 - Math.exp(-raw * 14)
     cp.lerp(np, k)
     ct.lerp(nt, k)
     vx += (tx - vx) * k
@@ -1095,14 +796,12 @@
     requestAnimationFrame(frame)
     const raw = Math.min(0.05, (now - last) / 1000 || 0)
     last = now
-    // 縦長の組み立て画面では、パネルの上に出ている分だけを描く
     const w = innerWidth,
-      h = state === 'build' && innerWidth <= innerHeight ? Math.round(innerHeight * 0.345) : innerHeight
+      h = innerHeight
     if (w !== W || h !== H) {
       W = w
       H = h
       gl.setSize(w, h, false)
-      $('cv').style.height = h + 'px'
       cam.aspect = w / h
     }
     if (sayUntil && now > sayUntil) say()
@@ -1136,11 +835,7 @@
     else if (state === 'drop') falling(raw)
     else if (P) dt = playback(raw)
     else if (state === 'build') {
-      const g = views[0]
-      g.g.position.set(0, 0.05, 0)
-      g.g.rotation.set(0, 0, 0)
-      g.r.visible = false
-      g.sp.rotation.y -= raw * SV.dir * (calm ? 0.3 : 1.6)
+      yard.frame(raw)
       if (humG) humG.gain.value = 0
     }
     if (state !== 'aim') arrow.visible = false
@@ -1182,6 +877,14 @@
       return P && P.key
     },
     SV,
+    /* ブロックの座標(段は下から0)を画面の位置にする */
+    project(x, y, z) {
+      const v = new T.Vector3(x * S, 0.07 + BB_TOPS.LIFT_OFF + (y + 0.5) * S, z * S).project(cam)
+      return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight }
+    },
+    get yard() {
+      return yard.debug
+    },
     seek(t) {
       P.t = t
     },

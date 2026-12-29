@@ -49,42 +49,35 @@ body[data-s=title] #title,body[data-s=build] #build,body[data-s=aim] #hud,body[d
 <div class="row"><button class="go" id="play">勝負する</button><button class="sub" id="toBuild">コマを組む</button></div></div>
 </section>
 
-<style>#build{justify-content:flex-end;align-items:stretch}
-#panel{will-change:transform;pointer-events:auto;background:var(--paper);width:min(430px,54%);padding:16px;overflow:auto;display:grid;gap:10px;align-content:start}
-#panel h2{font-size:24px}
-#build h2{white-space:nowrap}#build .top{position:sticky;top:-16px;z-index:2;background:var(--paper);margin:-16px -16px 0;padding:14px 100px 8px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
-#cost{font-size:15px}#cost{text-align:right}#cost span{white-space:nowrap;display:inline-block}#cost .no{color:var(--red)}
-.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px}
-#build .seg{position:relative;z-index:0}.seg button{background:#ece9f5;font-size:14px;padding:2px;line-height:1.2}.seg [aria-pressed=true]{background:var(--ink);color:#fff}
-.seg i{display:block;width:16px;height:16px;margin:3px auto 1px;border:2px solid #fff}
-#grid{position:relative;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:2px;background:var(--blue);padding:4px;touch-action:none;width:100%;max-width:285px;margin:auto;aspect-ratio:1}
-#grid b{background:#3a5de6;pointer-events:none}#grid .z0{background:#5f7df2}#grid .z1{background:#3f60e4}#grid .z2{background:#2c4bd0}#grid .z-1{background:#1b38ad}#build[data-tab=parts] .vox,#build[data-tab=vox] #parts{display:none}
-#parts h3{font-size:14px;margin:10px 0 4px}#parts h3:first-child{margin-top:0}.parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:4px}.parts button{background:#ece9f5;padding:6px 2px;font-size:13px;line-height:1.3}.parts svg{display:block;width:52px;margin:0 auto 2px}.parts small{display:block;font-size:12px;color:#5a5470}.parts [aria-pressed=true]{background:var(--sun);box-shadow:inset 0 0 0 3px var(--ink)}
-#lays{display:grid;gap:3px}#lays button{display:flex;align-items:center;gap:8px;min-height:40px;padding:3px 8px;background:#ece9f5;text-align:left;font-size:13px;line-height:1.25}#lays svg{width:32px;flex:none;background:#fff}#lays b{flex:none}#lays span{flex:1}#lays i{font-style:normal;opacity:.5}#lays s{text-decoration:none;opacity:.5}#lays em{font-style:normal;color:#fff;background:var(--red);padding:0 6px}#lays [aria-pressed=true]{background:var(--ink);color:#fff}
-.parts .side{width:52px;margin-top:3px}
-.lab{font-size:13px;margin-bottom:-6px;color:#5a5470}#grid b.un{box-shadow:inset 0 0 0 3px #6f8bff}#grid b.off{opacity:.45;box-shadow:inset 0 0 0 3px var(--red)}
-#cog{position:absolute;width:14px;height:14px;margin:-7px;border-radius:50%;background:var(--red);border:3px solid #fff;pointer-events:none}
-.st{display:grid;grid-template-columns:3em 1fr 6.5em;gap:3px 8px;align-items:center;font-size:14px}.st div{height:10px;background:#ece9f5}.st em{font-style:normal;font-size:13px;text-align:right}.st div i{display:block;height:100%;background:var(--blue)}
-#paint i{width:26px;height:26px;border:2px solid #17132b}#note{font-size:13px;min-height:1.5em;color:#5a5470}
-@media(max-aspect-ratio:1/1){#build .top{padding:12px 12px 8px;margin:-12px -12px 0;top:-12px}#build{flex-direction:column}#panel{width:100%;height:66%;padding:12px}#grid{max-width:min(270px,33vh)}}</style>
-<section class="scr" id="build"><div id="panel">
-<div class="top"><h2>コマを組む</h2><span id="cost" aria-live="polite"></span></div>
-<div class="seg" id="spin" role="group" aria-label="回転方向"></div>
-<div class="seg" id="tabs" role="group" aria-label="組み方"><button>パーツで組む</button><button>ボクセル編集</button></div>
-<div id="lays" role="group" aria-label="置く段"></div>
-<div class="seg"><button id="lvUp">1段上へ</button><button id="lvDown">1段下へ</button><button id="lvClear">この段を空に</button></div>
-<div id="parts"></div>
-<div class="seg vox" id="mats" role="group" aria-label="素材"></div>
-<div class="vox" id="grid" aria-label="ブロックの配置。押すと置く、もう一度押すと外す"><span id="cog" title="重心"></span></div>
-<div id="note"></div>
-<div class="lab vox">対称</div><div class="seg vox" id="sym" role="group" aria-label="対称配置"></div>
-<div class="lab vox">一度に塗る範囲</div><div class="seg vox" id="area" role="group" aria-label="一度に塗る範囲"></div>
-<div class="st" id="stats"></div>
-<div class="seg"><button id="undo">元に戻す</button><button id="clear">全部外す</button></div>
-<div class="lab">見本</div><div class="seg" id="tmpl" role="group" aria-label="見本"></div>
-<div class="seg" id="paint" role="group" aria-label="木の色"></div>
-<div class="row"><button class="go" id="play2">勝負する</button><button class="sub" id="back">もどる</button></div>
-</div></section>
+<style>#build>*{pointer-events:auto;position:absolute}
+#build button{background:var(--paper);padding:0 12px;font-size:14px;line-height:1.2;white-space:nowrap}#build [aria-pressed=true]{background:var(--ink);color:#fff}#build :disabled{opacity:.4;cursor:default}
+#info{left:12px;top:12px;width:212px;background:var(--paper);padding:10px 14px}#info h2{font-size:20px;margin-bottom:6px}
+#stats{display:grid;gap:5px;font-size:13px}#stats div{display:grid;grid-template-columns:1fr auto}#stats em{font-style:normal}#stats span{white-space:nowrap}#stats b{grid-column:1/3;height:6px;background:#ece9f5}#stats i{display:block;height:100%;background:var(--blue)}#stats .no{color:var(--red)}#stats .no i{background:var(--red)}
+#warn{margin-top:8px;color:var(--red);font-size:13px;line-height:1.4}
+#rail{right:12px;top:68px;display:grid;gap:2px;width:92px}#rail button{padding:0 4px}#rail .z{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2px;margin-top:8px}#rail .z button{padding:0;font-size:18px}
+#dockb{left:12px;right:12px;bottom:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:end;pointer-events:none!important}#dockb>*{pointer-events:auto}
+#tools{grid-column:1/3;display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;width:fit-content;max-width:100%}#tools>div{display:flex;gap:2px;flex:none}#tools b{font:inherit;margin-left:6px}#build #tools button{min-width:44px}#build #symB[aria-pressed=true]{background:var(--blue)}
+#tray{background:var(--paper);display:grid;grid-template-rows:auto auto;max-width:760px}#ptabs{display:flex;gap:2px;background:#ece9f5}#build #ptabs button{flex:1;background:none;padding:0 6px}#build #ptabs [aria-pressed=true]{background:var(--paper);color:var(--ink);box-shadow:inset 0 4px 0 var(--red)}
+#pal{display:flex;gap:4px;overflow-x:auto;padding:8px;scrollbar-width:thin}#build #pal button{flex:none;width:98px;padding:6px 2px;background:#ece9f5;display:grid;justify-items:center;font-size:13px}#pal svg{width:52px;height:46px}#pal small{font-size:12px;color:#5a5470}#build #pal [aria-pressed=true]{background:var(--sun);color:var(--ink);box-shadow:inset 0 0 0 3px var(--ink)}
+#build .go{background:var(--red);font-size:20px;padding:0 26px}#build .go:disabled{opacity:1;background:#8b85a0;box-shadow:0 6px 0 #5a5470}
+.end{display:grid;gap:10px}
+#levels{right:116px;top:68px;width:206px;background:var(--paper);padding:8px;display:grid;gap:3px}#lays{display:grid;gap:2px}#build #lays button{display:flex;gap:8px;align-items:center;min-height:36px;width:100%;background:#ece9f5;font-size:13px;padding:0 8px}#build #lays [aria-pressed=true]{background:var(--ink)}#lays b{flex:none}#lays span{overflow:hidden;text-overflow:ellipsis}#levels .g{display:grid;grid-template-columns:1fr 1fr;gap:2px}#build #levels .g button{background:#ece9f5;padding:0 4px;font-size:13px}#build #levels .g [aria-pressed=true]{background:var(--blue)}
+#note{left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:8px 16px;font-size:14px;pointer-events:none!important;width:max-content;max-width:calc(100% - 460px)}
+#menu{z-index:3;right:12px;bottom:236px;background:var(--paper);padding:12px;display:grid;gap:8px;width:250px}#menu p{margin:0;font-size:13px}#menu div{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}#build #menu button{background:#ece9f5;padding:0 4px}#build #menu [aria-pressed=true]{background:var(--ink)}#paint i{display:block;width:26px;height:26px;margin:auto;border:2px solid var(--ink)}
+@media(max-width:760px){#info{width:auto;right:88px;padding:6px 10px}#info h2{display:none}#stats{grid-template-columns:repeat(3,1fr);gap:3px 10px;font-size:12px}#warn{margin-top:4px}#rail{width:76px}#rail button{font-size:13px}#note{left:12px;transform:none;top:200px;max-width:calc(100% - 24px)}#dockb{gap:8px;grid-template-columns:minmax(0,1fr)}#tools{grid-column:1;flex-wrap:wrap;gap:4px 8px}.end{grid-template-columns:auto auto 1fr}.end .go{min-height:52px}#levels{left:12px;right:94px;top:104px;width:auto;padding:4px}#lays{grid-template-columns:repeat(5,1fr)}#lays span{display:none}#build #lays button{padding:0;justify-content:center;min-height:40px}#levels .g{grid-template-columns:repeat(4,1fr)}#build #levels .g button{padding:0;font-size:12px;min-height:40px}#menu{bottom:80px}}
+@media(max-height:560px){#info h2,#stats div:nth-child(n+5){display:none}#rail{top:60px}#rail button{min-height:36px}#pal svg{height:30px}#levels{top:8px}#menu{bottom:12px;right:150px}}</style>
+<section class="scr" id="build">
+<div id="info"><h2>コマを組む</h2><div id="stats"></div><div id="warn" hidden></div></div>
+<div id="note" role="status" hidden></div>
+<div id="rail" role="group" aria-label="見かた"><button id="layerB">層別編集</button><button id="xrayB">透視</button><button id="bottomB">底から</button><div class="z"><button id="zout" aria-label="縮小">−</button><button id="homeB" aria-label="視点を戻す">◎</button><button id="zin" aria-label="拡大">＋</button></div></div>
+<div id="levels" hidden><div id="lays" role="group" aria-label="編集する段"></div><div class="g"><button id="areaB">範囲で塗る</button><button id="lvClear">段を空に</button><button id="lvUp">1段上へ</button><button id="lvDown">1段下へ</button></div></div>
+<div id="menu" hidden><p>見本から始める</p><div id="tmpl"></div><p>木の色</p><div id="paint"></div><button id="clear">全部外す</button></div>
+<div id="dockb">
+<div id="tools"><div id="modes" role="group" aria-label="操作"></div><div><button id="undo" aria-label="取り消し">↶</button><button id="redo" aria-label="やり直し">↷</button></div><div><button id="symB"></button></div><div><button id="spinB"></button></div></div>
+<div id="tray"><div id="ptabs" role="group" aria-label="パレットの種類"></div><div id="pal" role="group" aria-label="パレット"></div></div>
+<div class="end"><button id="back">もどる</button><button id="menuB" aria-expanded="false">見本・色</button><button class="go" id="play2">勝負する</button></div>
+</div>
+</section>
 
 <style>#hud{flex-direction:column;justify-content:space-between;padding:12px}
 .plates{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-right:84px;max-width:900px;width:100%}
@@ -119,6 +112,7 @@ body[data-s=count] #msg{position:absolute;left:0;right:0;top:54%;height:0;line-h
 <script src="src/parts.js"></script>
 <script src="src/sim.js"></script>
 <script src="src/scene.js"></script>
+<script src="src/yard.js"></script>
 <script src="src/game.js"></script>
 </body>
 </html>

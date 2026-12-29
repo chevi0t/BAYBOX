@@ -3,7 +3,7 @@
 ;(function (root) {
   const CFG = {
     // 組み立ての上限(軸の3個も含む)
-    limit: { weight: 160, count: 120, radius: 4.2 },
+    limit: { weight: 160, count: 160, radius: 4.2 },
     zone: { inner: 1.9, middle: 2.95 }, // 内周 / 中周 / 外周 の境目(ボクセル単位の距離)
 
     // 世界
